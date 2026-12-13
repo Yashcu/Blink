@@ -51,7 +51,8 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
             res.cookie(CSRF_COOKIE, token, getCookieOptions({
                 maxAge: 60 * 60 * 1000, // 1 hour
                 httpOnly: false, // Frontend JS must read this for double-submit pattern
-                sameSite: 'lax',
+                // sameSite/secure inherit from authConfig ('none'+secure in production,
+                // 'lax' in dev) so the cookie is actually sent on cross-origin XHRs
             }));
         }
         return next();
