@@ -4,6 +4,7 @@ import { validateUrl } from '../shared/url.validator';
 import { generateShortCode } from '../shared/short-code';
 import { redisCache } from '../infra/redis.cache';
 import { logger } from '../shared/logger';
+import { cacheHits, cacheMisses } from '../metrics/metrics';
 
 interface UrlResponse {
     shortCode: string;
@@ -105,12 +106,14 @@ export class UrlService {
             try {
                 const parsed = JSON.parse(aliasCache) as { longUrl: string; expiresAt: string | null };
                 if (parsed?.longUrl && !this.isExpired(parsed.expiresAt, now)) {
+                    cacheHits.inc({ type: 'alias' });
                     return parsed.longUrl;
                 }
             } catch {
                 // corrupt/invalid JSON -> treat as miss (silent)
             }
         }
+        cacheMisses.inc({ type: 'alias' });
 
         // 2. Try short code cache (Fail-Open)
         let shortCache: string | null = null;
@@ -124,12 +127,14 @@ export class UrlService {
             try {
                 const parsed = JSON.parse(shortCache) as { longUrl: string; expiresAt: string | null };
                 if (parsed?.longUrl && !this.isExpired(parsed.expiresAt, now)) {
+                    cacheHits.inc({ type: 'short' });
                     return parsed.longUrl;
                 }
             } catch {
                 // corrupt -> miss
             }
         }
+        cacheMisses.inc({ type: 'short' });
 
         // 3. DB fallback: custom alias
         const aliasRow = await this.repo.findByCustomAlias(code);

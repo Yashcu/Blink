@@ -23,7 +23,8 @@ function issueCsrfToken(res: Response): string {
     res.cookie(CSRF_COOKIE, token, getCookieOptions({
         maxAge: 60 * 60 * 1000, // 1 hour
         httpOnly: true,
-        sameSite: 'lax',
+        // sameSite/secure inherit from authConfig ('none'+secure in production,
+        // 'lax' in dev) so the cookie is actually sent on cross-origin XHRs
     }));
     return token;
 }
