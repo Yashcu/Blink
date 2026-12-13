@@ -2,6 +2,14 @@ node_modules
 dist
 build
 .env
+.env.local
+.env.*.local
 .DS_Store
 coverage
 .vscode
+audit-report
+*.log
+*.tsbuildinfo
+memory/
+UNSLOP_*.md
+.claude/

@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/table";
 import {
   ArrowLeft,
-  ExternalLink,
   MousePointerClick,
   Calendar,
   User,
@@ -68,35 +67,34 @@ export default function AnalyticsPage() {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 max-w-7xl mx-auto p-8">
       {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-6">
+        <div className="flex items-center gap-4">
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="sm"
             asChild
-            className="rounded-md"
+            className="rounded h-8 w-8 p-0"
           >
             <Link to="/dashboard">
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-            <div className="flex items-center text-sm text-muted-foreground gap-2 mt-1">
-              <span className="font-mono-ui bg-primary/10 text-primary px-2 py-0.5 rounded text-xs">
+            <h1 className="text-xl font-semibold tracking-tight">Analytics & Stats</h1>
+            <div className="flex items-center text-xs text-muted-foreground gap-2 mt-1">
+              <span className="font-mono bg-muted px-1.5 py-0.5 rounded text-foreground">
                 {data.url.customAlias || data.url.shortCode}
               </span>
-              <span>•</span>
+              <span>/</span>
               <a
                 href={shortLink}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center hover:text-foreground transition-colors"
+                className="hover:text-foreground transition-colors font-mono"
               >
-                Visit Link{" "}
-                <ExternalLink className="ml-1 h-3 w-3" />
+                {shortLink}
               </a>
             </div>
           </div>
@@ -104,19 +102,20 @@ export default function AnalyticsPage() {
 
         <Button
           variant="outline"
+          size="sm"
           onClick={() => refetch()}
           disabled={isRefetching}
-          className="gap-2"
+          className="gap-2 h-8 text-xs rounded border-border"
         >
           <RefreshCw
-            className={`h-4 w-4 ${isRefetching ? "animate-spin" : ""}`}
+            className={`h-3 w-3 ${isRefetching ? "animate-spin" : ""}`}
           />
-          {isRefetching ? "Refreshing…" : "Refresh Data"}
+          {isRefetching ? "Refreshing…" : "Refresh"}
         </Button>
       </div>
 
-      {/* Overview Cards — varied widths for rhythm */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      {/* Overview Cards */}
+      <div className="grid gap-4 sm:grid-cols-3">
         <OverviewCard
           title="Total Clicks"
           value={data.totalClicks}
@@ -130,48 +129,48 @@ export default function AnalyticsPage() {
               : "Never"
           }
           icon={Calendar}
-          subtext="Local time"
+          subtext="UTC"
         />
         <OverviewCard
           title="Bot Traffic"
           value={data.bots}
           icon={User}
-          subtext="Filtered from totals"
+          subtext="Filtered"
         />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
-        {/* Device Chart — main visual moment */}
-        <Card className="lg:col-span-4 border-border bg-card/50 shadow-sm">
-          <CardHeader>
-            <CardTitle>Device Distribution</CardTitle>
-            <CardDescription>Visitor device types</CardDescription>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-7">
+        {/* Device Chart */}
+        <Card className="lg:col-span-4 border border-border bg-card shadow-none rounded-sm">
+          <CardHeader className="py-4 px-6 border-b border-border bg-muted/20">
+            <CardTitle className="text-sm font-medium">Device Distribution</CardTitle>
+            <CardDescription className="text-xs">Visitor hardware types</CardDescription>
           </CardHeader>
-          <CardContent className="flex justify-center min-h-[280px] items-center">
+          <CardContent className="flex justify-center min-h-[280px] items-center p-6">
             {devices.length > 0 ? (
               <DeviceChart data={devices} />
             ) : (
-              <div className="text-muted-foreground text-sm flex flex-col items-center gap-2">
-                <MousePointerClick className="h-8 w-8 opacity-20" />
-                No device data yet
+              <div className="text-muted-foreground text-xs flex flex-col items-center gap-2">
+                <MousePointerClick className="h-6 w-6 opacity-20" />
+                No device data recorded yet
               </div>
             )}
           </CardContent>
         </Card>
 
         {/* Operating Systems Table */}
-        <Card className="lg:col-span-3 border-border bg-card/50 shadow-sm">
-          <CardHeader>
-            <CardTitle>Operating Systems</CardTitle>
-            <CardDescription>Top platforms used by visitors</CardDescription>
+        <Card className="lg:col-span-3 border border-border bg-card shadow-none rounded-sm">
+          <CardHeader className="py-4 px-6 border-b border-border bg-muted/20">
+            <CardTitle className="text-sm font-medium">Operating Systems</CardTitle>
+            <CardDescription className="text-xs">Top platforms</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent border-border/50">
-                  <TableHead>OS</TableHead>
-                  <TableHead className="text-right">Clicks</TableHead>
-                  <TableHead className="w-[80px] text-right">Share</TableHead>
+              <TableHeader className="bg-muted/30">
+                <TableRow className="hover:bg-transparent border-border">
+                  <TableHead className="py-2.5 px-6 text-xs font-medium">OS</TableHead>
+                  <TableHead className="py-2.5 px-6 text-xs font-medium text-right">Clicks</TableHead>
+                  <TableHead className="py-2.5 px-6 text-xs font-medium text-right">Share</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -179,19 +178,19 @@ export default function AnalyticsPage() {
                   <TableRow>
                     <TableCell
                       colSpan={3}
-                      className="text-center py-8 text-muted-foreground"
+                      className="text-center py-8 text-muted-foreground text-xs"
                     >
-                      No data available yet
+                      No data available
                     </TableCell>
                   </TableRow>
                 ) : (
                   data.osStats.map((o) => (
-                    <TableRow key={o.os} className="border-border/50">
-                      <TableCell className="font-medium">{o.os}</TableCell>
-                      <TableCell className="text-right font-mono-ui tabular-nums">
+                    <TableRow key={o.os} className="border-border">
+                      <TableCell className="py-3 px-6 text-xs font-medium">{o.os}</TableCell>
+                      <TableCell className="py-3 px-6 text-xs font-mono text-right tabular-nums">
                         {o.count}
                       </TableCell>
-                      <TableCell className="text-right text-muted-foreground font-mono-ui tabular-nums">
+                      <TableCell className="py-3 px-6 text-xs font-mono text-muted-foreground text-right tabular-nums">
                         {data.totalClicks > 0
                           ? `${((o.count / data.totalClicks) * 100).toFixed(1)}%`
                           : "0%"}
@@ -206,27 +205,25 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Country Stats */}
-      <Card className="border-border bg-card/50 shadow-sm">
-        <CardHeader>
-          <CardTitle>Locations</CardTitle>
-          <CardDescription>Where your clicks are coming from</CardDescription>
+      <Card className="border border-border bg-card shadow-none rounded-sm">
+        <CardHeader className="py-4 px-6 border-b border-border bg-muted/20">
+          <CardTitle className="text-sm font-medium">Locations</CardTitle>
+          <CardDescription className="text-xs">Geographic origin of clicks</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-6">
           {data.countries.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground text-sm">
-              No location data yet
+            <div className="text-center py-4 text-muted-foreground text-xs">
+              No location data available
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
               {data.countries.map((c) => (
                 <div
                   key={c.country}
-                  className="flex items-center gap-2 bg-muted/50 px-3 py-1.5 rounded-full text-sm border border-border"
+                  className="flex items-center gap-2 bg-muted/30 px-2.5 py-1 rounded text-xs border border-border font-mono"
                 >
-                  <span className="font-medium">{c.country || "Unknown"}</span>
-                  <span className="bg-primary/10 text-primary px-2 rounded text-xs font-bold font-mono-ui tabular-nums">
-                    {c.count}
-                  </span>
+                  <span className="font-medium text-foreground">{c.country || "Unknown"}</span>
+                  <span className="text-muted-foreground">({c.count})</span>
                 </div>
               ))}
             </div>
@@ -249,19 +246,17 @@ function OverviewCard({
   subtext?: string;
 }) {
   return (
-    <Card className="border-border bg-card/50 shadow-sm hover:bg-card/80 transition-colors">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">
-          {title}
-        </CardTitle>
+    <Card className="border border-border bg-card shadow-none rounded-sm p-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{title}</p>
+          <div className="text-xl font-mono text-foreground mt-1 tabular-nums">{value}</div>
+          {subtext && (
+            <p className="text-[10px] text-muted-foreground mt-0.5">{subtext}</p>
+          )}
+        </div>
         <Icon className="h-4 w-4 text-muted-foreground" />
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-semibold tabular-nums">{value}</div>
-        {subtext && (
-          <p className="text-xs text-muted-foreground mt-1">{subtext}</p>
-        )}
-      </CardContent>
+      </div>
     </Card>
   );
 }

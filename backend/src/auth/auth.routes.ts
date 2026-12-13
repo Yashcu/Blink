@@ -1,19 +1,50 @@
 import { Express, NextFunction, Request, Response } from 'express';
 import { AuthService } from './auth.service';
-import { checkLoginRateLimit, resetLoginRateLimit } from './login-rate-limit';
+import { resetLoginRateLimit } from './login-rate-limit';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth.middleware';
 import { registerSchema, loginSchema } from './auth.validation';
 import { validateBody, rateLimitRegister } from '../middleware/validation.middleware';
-import { getCookieOptions } from '../config/auth';
+import { loginIpRateLimiter, loginEmailRateLimiter } from '../rate-limit/express-rate-limit';
 import { AuthError } from '../shared/errors';
+import { getCookieOptions } from '../config/auth';
+import { randomBytes } from 'crypto';
+import { getClientIp } from '../utils/ip';
 import z from 'zod';
 
 const service = new AuthService();
+const CSRF_COOKIE = 'csrf';
+
+/**
+ * Returns CSRF token for cross-origin setups where document.cookie can't read
+ * the backend-set cookie. Frontend should call this on app init and cache in memory.
+ */
+function issueCsrfToken(res: Response): string {
+    const token = randomBytes(32).toString('hex');
+    res.cookie(CSRF_COOKIE, token, getCookieOptions({
+        maxAge: 60 * 60 * 1000, // 1 hour
+        httpOnly: true,
+        sameSite: 'lax',
+    }));
+    return token;
+}
 
 export function registerAuthRoutes(app: Express) {
+    // GET /api/auth/csrf - Returns CSRF token in response body for cross-origin setups
+    app.get(
+        '/api/auth/csrf',
+        async (_req: Request, res: Response, next: NextFunction) => {
+            try {
+                const token = issueCsrfToken(res);
+                res.json({ success: true, csrfToken: token });
+            } catch (err) {
+                next(err);
+            }
+        },
+    );
+
     app.post(
         '/api/auth/register',
-        rateLimitRegister(),
+        rateLimitRegister,
         validateBody(registerSchema),
         async (req: Request, res: Response, next: NextFunction) => {
             try {
@@ -39,18 +70,22 @@ export function registerAuthRoutes(app: Express) {
     app.post(
         '/api/auth/login',
         validateBody(loginSchema),
+        // Rate limit by IP
+        async (req: Request, res: Response, next: NextFunction) => {
+            getClientIp(req);
+            const rl = loginIpRateLimiter;
+            rl(req, res, next);
+        },
+        // Rate limit by email
+        async (req: Request, res: Response, next: NextFunction) => {
+            const rl = loginEmailRateLimiter;
+            rl(req, res, next);
+        },
         async (req: Request, res: Response, next: NextFunction) => {
             try {
                 const { email, password } = req.body as z.infer<typeof loginSchema>;
-                const rawIp = req.headers['x-forwarded-for'];
-                const ip = typeof rawIp === 'string'
-                    ? rawIp.split(',')[0].trim()
-                    : Array.isArray(rawIp)
-                        ? rawIp[0]
-                        : (req.ip || '127.0.0.1');
+                const ip = getClientIp(req);
                 const fingerprint = req.headers['x-session-fingerprint'] as string | undefined;
-
-                await checkLoginRateLimit(ip, email);
 
                 const { token, user } = await service.login(email, password, fingerprint, req);
 

@@ -19,8 +19,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         try {
             const user = await me();
             set({ user, loading: false });
-        } catch (err: any) {
-            localStorage.removeItem("auth_token");
+        } catch {
             set({ user: null, loading: false });
         }
     },
@@ -29,7 +28,6 @@ export const useAuthStore = create<AuthState>((set) => ({
         try {
             await apiLogout();
         } finally {
-            localStorage.removeItem("auth_token");
             set({ user: null });
             window.location.href = "/login";
         }

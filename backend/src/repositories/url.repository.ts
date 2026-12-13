@@ -79,6 +79,25 @@ export class UrlRepository {
         };
     }
 
+    async findByCustomAlias(alias: string) {
+        const result = await pool.query(
+            `SELECT id, long_url, expiry_at
+             FROM urls
+             WHERE custom_alias = $1
+             AND (expiry_at IS NULL OR expiry_at > NOW())`,
+            [alias],
+        );
+
+        if (result.rows.length === 0) return null;
+
+        const row = result.rows[0];
+        return {
+            id: row.id,
+            long_url: row.long_url,
+            expiry_at: row.expiry_at,
+        };
+    }
+
     async findOwnedByCode(code: string, userId: string) {
         const result = await pool.query(
             `

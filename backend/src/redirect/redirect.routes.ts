@@ -1,14 +1,14 @@
 import { Express, Router, Request, Response } from 'express';
-import { RedirectService } from './redirect.service'; // Switch from UrlService
+import { UrlService } from '../url/url.service';
 import { emitAnalyticsEvent } from '../analytics/analytics.producer';
-import { rateLimiter } from '../rate-limit/rate-limiter';
+import { redirectRateLimiter } from '../middleware/rate-limit.middleware';
 import { redirectLatency, redirectErrors, maliciousUrlAttempts } from '../metrics/metrics';
 import { isUrlBlacklisted } from '../shared/blacklist';
 
 const router = Router();
-const redirectService = new RedirectService(); // Use RedirectService
+const urlService = new UrlService();
 
-router.get('/:code', async (req: Request, res: Response): Promise<void> => {
+router.get('/:code', redirectRateLimiter, async (req: Request, res: Response): Promise<void> => {
     const endTimer = redirectLatency.startTimer();
     const code = req.params.code as string;
 
@@ -17,16 +17,8 @@ router.get('/:code', async (req: Request, res: Response): Promise<void> => {
     const ip = Array.isArray(rawIp) ? rawIp[0] : (rawIp || req.socket.remoteAddress || 'unknown');
 
     try {
-        // 1. Transparent Rate Limiting
-        const limitCheck = await rateLimiter(ip, 100, 600);
-        if (!limitCheck.success) {
-            res.status(429).send(`Too Many Requests. Retry in ${limitCheck.retryAfter}s.`);
-            endTimer({ result: 'rate_limited' });
-            return;
-        }
-
         // 2. Optimized Resolve (Cache -> DB)
-        const longUrl = await redirectService.resolve(code);
+        const longUrl = await urlService.resolveForRedirect(code);
 
         if (!longUrl) {
             res.status(404).send('URL Not Found');

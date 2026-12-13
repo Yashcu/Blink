@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { rateLimiter } from '../rate-limit/rate-limiter';
+import { registerRateLimiter } from '../rate-limit/express-rate-limit';
 import { errorResponse } from '../shared/response';
 
 /**
@@ -32,13 +32,4 @@ export function validateBody<T>(schema: z.ZodType<T>) {
  *
  * @returns Express middleware
  */
-export function rateLimitRegister() {
-    return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-        const ip = req.ip || '';
-        const limitResult = await rateLimiter(ip, 100, 60);
-        if (!limitResult.success) {
-            return errorResponse(res, `Too many requests. Retry in ${limitResult.retryAfter}s`, 429);
-        }
-        next();
-    };
-}
+export const rateLimitRegister = registerRateLimiter;

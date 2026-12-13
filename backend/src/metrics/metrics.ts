@@ -47,6 +47,12 @@ export const maliciousUrlAttempts = new client.Counter({
     help: 'Number of times users tried to shorten a blacklisted URL',
 });
 
+/** Analytics queue failure counter */
+export const analyticsQueueFailures = new client.Counter({
+    name: 'business_analytics_queue_failures_total',
+    help: 'Total number of analytics queue enqueue failures (non-blocking, fire-and-forget)',
+});
+
 /** Analytics queue latency histogram (seconds) */
 export const queueLatency = new client.Histogram({
     name: 'business_analytics_queue_latency_seconds',

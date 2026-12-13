@@ -9,13 +9,27 @@ const ARGON2_CONFIG = {
 } as const;
 
 /**
+ * A valid Argon2id hash generated once at module load for constant-time verification
+ * of non-existent users. Prevents timing attacks that would otherwise reveal
+ * whether an email is registered by measuring response time.
+ */
+let DUMMY_ARGON2_HASH: string;
+
+async function initDummyHash(): Promise<void> {
+    DUMMY_ARGON2_HASH = await argon2.hash('dummy-password-for-timing-safety', ARGON2_CONFIG);
+}
+
+// Initialize immediately (top-level await in ES modules)
+initDummyHash();
+
+/**
  * Hashes a password using Argon2id with OWASP-recommended parameters.
  *
  * @param password - Plain text password
  * @returns Argon2id hash string (includes salt and parameters)
  */
 export async function hashPassword(password: string): Promise<string> {
-    return argon2.hash(password, ARGON2_CONFIG);
+    return await argon2.hash(password, ARGON2_CONFIG);
 }
 
 /**
@@ -32,4 +46,15 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
     } catch {
         return false;
     }
+}
+
+/**
+ * Returns the pre-computed dummy hash for constant-time login verification
+ * when the user does not exist.
+ */
+export function getDummyHash(): string {
+    if (!DUMMY_ARGON2_HASH) {
+        throw new Error('Dummy hash not initialized');
+    }
+    return DUMMY_ARGON2_HASH;
 }

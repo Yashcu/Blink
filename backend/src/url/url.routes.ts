@@ -2,7 +2,7 @@ import { Express, Response, NextFunction } from 'express';
 import { UrlService } from './url.service';
 import { requireAuth, AuthenticatedRequest } from '../middleware/auth.middleware';
 import { validateBody } from '../middleware/validation.middleware';
-import { rateLimiter } from '../rate-limit/rate-limiter';
+import { createUrlRateLimiter } from '../rate-limit/express-rate-limit';
 import { createUrlSchema, updateUrlSchema } from './url.validation';
 
 const service = new UrlService();
@@ -12,18 +12,12 @@ export function registerUrlRoutes(app: Express) {
         '/api/urls',
         requireAuth,
         validateBody(createUrlSchema),
+        createUrlRateLimiter,
         async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
             try {
                 const { longUrl, customAlias } = req.body;
 
                 const userId = req.user!.userId;
-
-                const ip = req.ip || 'unknown';
-                const limitRes = await rateLimiter(ip, 20, 60);
-                if (!limitRes.success) {
-                    res.status(429).json({ message: `Rate limit exceeded. Retry in ${limitRes.retryAfter}s` });
-                    return;
-                }
 
                 const result = await service.createUrl({
                     longUrl,

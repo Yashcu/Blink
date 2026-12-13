@@ -2,20 +2,60 @@ import axios from "axios";
 import { BACKEND_URL } from "@/config/env";
 import { toast } from "sonner";
 
+// In-memory CSRF token cache for cross-origin setups where document.cookie can't read the backend cookie
+let csrfTokenCache: string | null = null;
+
+export function getCachedCsrfToken(): string | null {
+    return csrfTokenCache;
+}
+
+export function setCachedCsrfToken(token: string | null): void {
+    csrfTokenCache = token;
+}
+
+/**
+ * Fetches CSRF token from backend and caches it in memory.
+ * Call this on app initialization for cross-origin setups.
+ * Note: api interceptor returns response.data directly, so response is already unwrapped.
+ */
+export async function fetchCsrfToken(): Promise<void> {
+    try {
+        const rawAxios = axios.create({
+            baseURL: BACKEND_URL,
+            withCredentials: true,
+            headers: { "Content-Type": "application/json" },
+        });
+        const response = await rawAxios.get<{ success: boolean; csrfToken: string }>('/api/auth/csrf');
+        if (response.data.success && response.data.csrfToken) {
+            csrfTokenCache = response.data.csrfToken;
+        }
+    } catch {
+        // Ignore - will fall back to cookie-based approach
+    }
+}
+
 export const api = axios.create({
     baseURL: BACKEND_URL,
     withCredentials: true,
-    timeout: 10000,
     headers: {
         "Content-Type": "application/json",
         "X-Requested-With": "XMLHttpRequest",
     },
 });
 
+// CSRF token interceptor: use cached token (for cross-origin) or read from cookie (same-origin)
 api.interceptors.request.use((config) => {
-    const token = localStorage.getItem("auth_token");
-    if (token && config.headers) {
-        config.headers.set("Authorization", `Bearer ${token}`);
+    const method = config.method?.toUpperCase();
+    if (method && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+        // Try cached token first (for cross-origin), then fall back to cookie
+        const csrfToken = csrfTokenCache ||
+            document.cookie
+                .split('; ')
+                .find(row => row.startsWith('csrf='))
+                ?.split('=')[1];
+        if (csrfToken && config.headers) {
+            config.headers.set('x-csrf-token', csrfToken);
+        }
     }
     return config;
 });
@@ -27,7 +67,7 @@ api.interceptors.response.use(
         const backendError = error.response?.data;
 
         if (status === 401) {
-            localStorage.removeItem("auth_token");
+            // Cookie cleared by backend; just redirect
             if (!window.location.pathname.startsWith("/login") &&
                 !window.location.pathname.startsWith("/register")) {
                 window.location.href = "/login";

@@ -5,7 +5,7 @@ const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'] as const;
 
 /**
  * CSRF protection middleware for state-changing requests.
- * Requires a custom header (x-requested-with or Authorization) that
+ * Requires a custom header (x-requested-with) that
  * browsers don't send automatically with form submissions.
  * This prevents CSRF attacks from simple <form> or <a> tag submissions.
  *
@@ -18,8 +18,8 @@ export const verifyRequestSource = (req: Request, _res: Response, next: NextFunc
     if (SAFE_METHODS.includes(req.method as (typeof SAFE_METHODS)[number])) return next();
 
     // Check for a custom header that browsers don't send by default
-    const requestHeader = req.headers['x-requested-with'] || req.headers['authorization'];
-    if (!requestHeader) {
+    // Authorization header is intentionally excluded - cookie-based auth uses double-submit CSRF
+    if (!req.headers['x-requested-with']) {
         throw new AppError('Security check failed: Missing request header', 403);
     }
     next();

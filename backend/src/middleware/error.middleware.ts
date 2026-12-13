@@ -6,8 +6,8 @@ import { env } from '../config/env';
 /**
  * Global error handler middleware.
  * Distinguishes between operational errors (AppError) and programmer errors.
- * In production: returns generic error messages.
- * In development: includes stack traces for debugging.
+ * Only in explicit 'development' mode: includes stack traces for debugging.
+ * All other environments (test, staging, preview, production): generic errors.
  *
  * @param err - Error thrown by route handlers or middleware
  * @param req - Express request
@@ -39,8 +39,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
         query: req.query,
     }, 'Unhandled Exception');
 
-    // In production, never leak stack traces or internal error details
-    if (env.isProduction) {
+    // Only leak details in explicit 'development' mode
+    const isDevelopment = env.NODE_ENV === 'development';
+
+    if (!isDevelopment) {
         res.status(500).json({
             error: 'Internal server error',
         });

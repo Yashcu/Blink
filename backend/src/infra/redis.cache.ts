@@ -5,14 +5,14 @@ type CacheValue = string | number | object | Buffer;
 
 export const redisCache = {
     async get(key: string): Promise<string | null> {
-        if (isRedisCircuitOpen()) return null;
+        if (await isRedisCircuitOpen()) return null;
 
         try {
             const result = await redisClient.get(key);
-            recordRedisSuccess();
+            await recordRedisSuccess();
             return result;
         } catch {
-            recordRedisFailure();
+            await recordRedisFailure();
             return null;
         }
     },
@@ -22,7 +22,7 @@ export const redisCache = {
         value: CacheValue,
         options: { ex?: number; nx?: boolean } = {},
     ): Promise<void> {
-        if (isRedisCircuitOpen()) return;
+        if (await isRedisCircuitOpen()) return;
 
         try {
             let valueStr: string;
@@ -41,14 +41,14 @@ export const redisCache = {
             } else {
                 await redisClient.set(key, valueStr);
             }
-            recordRedisSuccess();
+            await recordRedisSuccess();
         } catch {
-            recordRedisFailure();
+            await recordRedisFailure();
         }
     },
 
     async del(key: string | string[]): Promise<void> {
-        if (isRedisCircuitOpen()) return;
+        if (await isRedisCircuitOpen()) return;
 
         try {
             if (Array.isArray(key)) {
@@ -57,21 +57,21 @@ export const redisCache = {
             } else {
                 await redisClient.del(key);
             }
-            recordRedisSuccess();
+            await recordRedisSuccess();
         } catch {
-            recordRedisFailure();
+            await recordRedisFailure();
         }
     },
 
     async exists(key: string): Promise<boolean> {
-        if (isRedisCircuitOpen()) return false;
+        if (await isRedisCircuitOpen()) return false;
 
         try {
             const result = await redisClient.exists(key);
-            recordRedisSuccess();
+            await recordRedisSuccess();
             return result === 1;
         } catch {
-            recordRedisFailure();
+            await recordRedisFailure();
             return false;
         }
     },

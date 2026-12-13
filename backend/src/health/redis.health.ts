@@ -30,7 +30,7 @@ export interface RedisHealthResult {
  * @returns Redis health status with details
  */
 export async function checkRedis(): Promise<RedisHealthResult> {
-    const isOpen = isRedisCircuitOpen();
+    const isOpen = await isRedisCircuitOpen();
 
     redisCircuitOpen.set(isOpen ? 1 : 0);
 
@@ -45,16 +45,16 @@ export async function checkRedis(): Promise<RedisHealthResult> {
     try {
         const result = await redisClient.ping();
         if (result === 'PONG') {
-            recordRedisSuccess();
+            await recordRedisSuccess();
             redisHealthyGauge.set(1);
             return { healthy: true, details: 'PONG received' };
         }
 
-        recordRedisFailure();
+        await recordRedisFailure();
         redisHealthyGauge.set(0);
         return { healthy: false, details: `Unexpected ping response: ${result}` };
     } catch (err) {
-        recordRedisFailure();
+        await recordRedisFailure();
         redisHealthyGauge.set(0);
 
         const errorMsg = err instanceof Error ? err.message : String(err);

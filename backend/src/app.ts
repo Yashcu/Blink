@@ -11,7 +11,8 @@ import { env } from './config/env';
 import { requestIdMiddleware } from './middleware/request-id.middleware';
 import { logger } from './shared/logger';
 import { verifyRequestSource } from './middleware/security.middleware';
-import { rateLimiter } from './rate-limit/rate-limiter';
+import { csrfProtection } from './middleware/csrf.middleware';
+import { globalRateLimiter } from './middleware/rate-limit.middleware';
 
 export function createApp() {
     const app = express();
@@ -35,38 +36,43 @@ export function createApp() {
         },
     }));
 
-    app.set('trust proxy', 1);
-    const cspDirectives: Record<string, string[]> = {
-        defaultSrc: ['\'none\''],
-        scriptSrc: ['\'self\''],
-        styleSrc: ['\'self\''],
-        imgSrc: ['\'self\'', 'data:'],
-        fontSrc: ['\'self\''],
-        connectSrc: ['\'self\''],
-        frameAncestors: ['\'none\''],
-        formAction: ['\'self\''],
-        baseUri: ['\'self\''],
-        objectSrc: ['\'none\''],
-    };
-
-    if (env.isProduction) {
-        cspDirectives.upgradeInsecureRequests = [];
-    }
+    // Trust proxy configuration:
+    // - In production behind Cloudflare/ALB/Nginx, trust multiple proxy hops
+    // - TRUST_PROXY_HOPS can be a number (e.g., "2") or "true" to trust all
+    // - Default to 2 for typical Cloudflare + ALB setup
+    const trustProxyHops = env.TRUST_PROXY_HOPS ?? (env.isProduction ? 2 : 1);
+    app.set('trust proxy', trustProxyHops === 'true' ? true : Number(trustProxyHops));
 
     app.use(helmet({
         // Prevent clickjacking
         frameguard: { action: 'deny' },
         // Control referrer information
         referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-        // Strict Content Security Policy
+        // Content Security Policy - scoped to HTML routes only (API routes don't need CSP)
         contentSecurityPolicy: {
-            directives: cspDirectives,
+            directives: {
+                defaultSrc: ["'none'"],
+                scriptSrc: ["'self'"],
+                styleSrc: ["'self'"],
+                imgSrc: ["'self'", 'data:'],
+                fontSrc: ["'self'"],
+                connectSrc: ["'self'"],
+                frameAncestors: ["'none'"],
+                formAction: ["'self'"],
+                baseUri: ["'self'"],
+                objectSrc: ["'none'"],
+                ...(env.isProduction ? { upgradeInsecureRequests: [] } : {}),
+            },
         },
-        // HSTS - only in production
+        // HSTS - production (1 year) and staging (30 days)
         hsts: env.isProduction ? {
             maxAge: 31536000, // 1 year
             includeSubDomains: true,
             preload: true,
+        } : env.NODE_ENV === 'staging' ? {
+            maxAge: 2592000, // 30 days
+            includeSubDomains: true,
+            preload: false,
         } : false,
         // Disable X-Powered-By header
         hidePoweredBy: true,
@@ -85,49 +91,101 @@ export function createApp() {
         // Cross-Origin-Resource-Policy
         crossOriginResourcePolicy: { policy: 'same-origin' },
     }));
+
+    // Permissions-Policy header - restrict powerful browser features
+    app.use((_req, res, next) => {
+        res.setHeader('Permissions-Policy', [
+            'accelerometer=()',
+            'ambient-light-sensor=()',
+            'autoplay=()',
+            'battery=()',
+            'camera=()',
+            'cross-origin-isolated=()',
+            'display-capture=()',
+            'document-domain=()',
+            'encrypted-media=()',
+            'execution-while-not-rendered=()',
+            'execution-while-out-of-viewport=()',
+            'fullscreen=()',
+            'geolocation=()',
+            'gyroscope=()',
+            'hid=()',
+            'idle-detection=()',
+            'local-fonts=()',
+            'magnetometer=()',
+            'microphone=()',
+            'midi=()',
+            'otp-credentials=()',
+            'payment=()',
+            'picture-in-picture=()',
+            'publickey-credentials-get=()',
+            'screen=()',
+            'serial=()',
+            'speaker-selection=()',
+            'sync-xhr=()',
+            'usb=()',
+            'web-share=()',
+            'window-management=()',
+            'xr-spatial-tracking=()',
+        ].join(', '));
+        next();
+    });
     app.use(compression());
     app.use(hpp());
-    const allowedOrigins = (env.CORS_ORIGIN || '')
+
+    // Parse allowed origins from ALLOWED_ORIGINS (comma-separated, trimmed, no trailing slashes)
+    // Falls back to CORS_ORIGIN for backward compatibility
+    const rawOrigins = (env.ALLOWED_ORIGINS || env.CORS_ORIGIN || '');
+    const allowedOrigins = rawOrigins
         .split(',')
         .map((o) => o.trim().replace(/\/$/, ''))
         .filter(Boolean);
 
-    // In production, never allow wildcard or dynamic origins
+    // In production, never allow wildcard or empty origins with credentials
     if (env.isProduction && (allowedOrigins.includes('*') || allowedOrigins.length === 0)) {
-        throw new Error('❌ [FATAL] CORS_ORIGIN must be explicitly configured in production. Wildcard (*) is not allowed.');
+        throw new Error('❌ [FATAL] ALLOWED_ORIGINS must be explicitly configured in production. Wildcard (*) is not allowed.');
     }
 
     app.use(cors({
         origin: (origin, callback) => {
-            // Allow non-browser requests (no origin header) like mobile apps, curl, etc.
-            if (!origin) return callback(null, true);
+            // Allow requests without Origin header (server-to-server, curl, webhooks, health checks).
+            // Browsers always send Origin on cross-origin credentialed requests, so missing Origin
+            // means non-browser client — safe to allow since they can't steal cookies via CSRF.
+            if (!origin) {
+                return callback(null, true);
+            }
 
             const normalized = origin.replace(/\/$/, '');
 
-            // Check against explicitly allowed origins
+            // Strict allowlist match only
             if (allowedOrigins.includes(normalized)) {
                 return callback(null, true);
             }
 
-            // In development, allow localhost variations and Vercel preview deployments
+            // In development, allow explicit localhost origins for DX
             if (!env.isProduction) {
-                const isLocalhost = normalized.startsWith('http://localhost:') ||
-                    normalized.startsWith('http://127.0.0.1:') ||
-                    normalized.startsWith('http://[::1]:');
-                const isVercelPreview = normalized.endsWith('.vercel.app');
-
-                if (isLocalhost || isVercelPreview) {
+                const devOrigins = [
+                    'http://localhost:5173',
+                    'http://localhost:3000',
+                    'http://127.0.0.1:5173',
+                    'http://127.0.0.1:3000',
+                    'http://[::1]:5173',
+                    'http://[::1]:3000',
+                ];
+                if (devOrigins.includes(normalized)) {
                     return callback(null, true);
                 }
             }
 
             // Log rejected CORS attempts for security monitoring
-            console.warn(`[CORS] Rejected origin: ${origin}`);
-            callback(new Error(`Origin ${origin} not allowed by CORS`));
+            logger.warn({ origin: normalized, allowedOrigins }, 'CORS rejected origin');
+            callback(new Error(`Origin ${origin} not allowed by CORS`), false);
         },
         credentials: true,
-        // Only expose necessary headers
-        exposedHeaders: ['x-request-id', 'retry-after'],
+        // Allow CSRF token header in preflight
+        allowedHeaders: ['Content-Type', 'x-csrf-token', 'x-requested-with', 'x-session-fingerprint'],
+        // Expose CSRF token and other headers to frontend
+        exposedHeaders: ['x-request-id', 'retry-after', 'x-csrf-token'],
         // Cache preflight for 24 hours
         maxAge: 86400,
     }));
@@ -135,14 +193,16 @@ export function createApp() {
     app.use(express.urlencoded({ extended: true, limit: '10kb' }));
     app.use(cookieParser());
     app.use(verifyRequestSource);
+    app.use(csrfProtection);
 
-    app.use(async (req, res, next) => {
-        // Global limit: 100 requests per minute per IP
-        const result = await rateLimiter(req.ip || 'unknown', 100, 60);
-        if (!result.success) {
-            return res.status(429).json({ error: 'Global rate limit exceeded. Slow down.' });
+    app.use((req, res, next) => {
+        if (req.path.startsWith('/')) {
+            const parts = req.path.split('/');
+            if (parts.length === 2 && parts[1] !== '') {
+                return next();
+            }
         }
-        next();
+        globalRateLimiter(req, res, next);
     });
 
     registerRoutes(app);

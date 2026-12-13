@@ -133,22 +133,106 @@ export default function Dashboard() {
     );
 
   return (
-    <div className="space-y-6">
-      {/* HEADER — with Create link button */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-8 space-y-8 max-w-7xl mx-auto">
+      {/* HEADER */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-border pb-6">
         <div>
-          <p className="text-muted-foreground text-sm">
-            {stats.total} link{stats.total !== 1 ? "s" : ""} • {stats.active} active
+          <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            {stats.total} link{stats.total !== 1 ? "s" : ""} active across your account
           </p>
         </div>
         <Button
-          size="lg"
-          className="gap-2 rounded-md px-5"
+          size="sm"
+          className="gap-2 rounded bg-primary text-primary-foreground hover:bg-primary/90"
           onClick={() => setCreateModalOpen(true)}
         >
           <Plus className="h-4 w-4" /> Create link
         </Button>
       </div>
+
+      {/* STATS ROW */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <StatCard title="Total" value={stats.total} icon={Link2} />
+        <StatCard title="Active" value={stats.active} icon={Activity} />
+        <StatCard title="Expired" value={stats.expired} icon={AlertCircle} />
+      </div>
+
+      {/* LINKS TABLE */}
+      <Card className="border border-border bg-card shadow-none rounded-sm">
+        <div className="px-6 py-4 border-b border-border flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-muted/20">
+          <h2 className="text-sm font-medium">Your Links</h2>
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <Input
+              placeholder="Search links..."
+              className="pl-9 bg-background h-9 rounded-sm border-border text-sm"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="p-0">
+          {isLoading ? (
+            <div className="p-8 space-y-4">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-12 bg-muted/20 rounded-sm" />
+              ))}
+            </div>
+          ) : filteredData.length === 0 ? (
+            <div className="py-24 text-center text-muted-foreground text-sm">
+              No links created yet.
+            </div>
+          ) : (
+            <Table>
+              <TableHeader className="bg-muted/30">
+                <TableRow className="hover:bg-transparent border-border">
+                  <TableHead className="py-3 px-6 text-xs font-medium uppercase tracking-wider text-muted-foreground">Short Link</TableHead>
+                  <TableHead className="py-3 px-6 text-xs font-medium uppercase tracking-wider text-muted-foreground hidden md:table-cell">Destination</TableHead>
+                  <TableHead className="py-3 px-6 text-xs font-medium uppercase tracking-wider text-muted-foreground">Status</TableHead>
+                  <TableHead className="py-3 px-6 text-xs font-medium uppercase tracking-wider text-muted-foreground text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {paginatedData.map((url) => {
+                  const shortUrl = buildShortUrl(url);
+                  const isActive = getStatus(url.expiresAt) === "Active";
+                  const displayCode = url.customAlias || url.shortCode;
+
+                  return (
+                    <TableRow key={url.shortCode} className="border-border hover:bg-muted/20">
+                      <TableCell className="py-4 px-6">
+                        <div className="flex flex-col">
+                          <a href={shortUrl} target="_blank" rel="noreferrer" className="text-foreground hover:text-primary font-mono text-sm">
+                            {displayCode}
+                          </a>
+                          <span className="text-[11px] text-muted-foreground mt-0.5">{formatDate(url.createdAt)}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-4 px-6 hidden md:table-cell">
+                        <div className="max-w-[240px] truncate text-muted-foreground text-sm font-mono" title={url.longUrl}>
+                          {url.longUrl}
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-4 px-6">
+                        <Badge variant={isActive ? "outline" : "secondary"} className="rounded-sm font-normal text-[10px] uppercase">
+                          {getStatus(url.expiresAt)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="py-4 px-6 text-right">
+                        <Button variant="ghost" size="sm" onClick={() => copyToClipboard(shortUrl, displayCode)} className="h-8 w-8 p-0">
+                          <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </Card>
 
       {/* STATS ROW — compact, equal height */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -560,17 +644,15 @@ function StatCard({
   icon: any;
 }) {
   return (
-    <Card className="border-border bg-card/50 p-4">
+    <Card className="border border-border bg-card shadow-none rounded-sm p-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
-          <div className="text-2xl font-semibold text-foreground mt-1 tabular-nums">
+          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{title}</p>
+          <div className="text-xl font-mono text-foreground mt-1 tabular-nums">
             {value}
           </div>
         </div>
-        <div className="p-2 rounded-lg bg-muted text-muted-foreground">
-          <Icon className="h-5 w-5" />
-        </div>
+        <Icon className="h-4 w-4 text-muted-foreground" />
       </div>
     </Card>
   );

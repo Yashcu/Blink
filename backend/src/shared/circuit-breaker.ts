@@ -1,29 +1,37 @@
 // shared/circuit-breaker.ts
-// Simple in-memory circuit breaker for Redis failures.
+// Redis-backed distributed circuit breaker for Redis failures.
 // Prevents cascading failures when Redis is unavailable.
+// Works across multiple instances (PM2, Kubernetes, ECS, etc.).
 
-let failureCount = 0;
-let circuitOpenUntil = 0;
+import { redisClient } from '../infra/redis.client';
 
 const FAILURE_THRESHOLD = 5;
 const OPEN_DURATION_MS = 30_000; // 30 seconds
 
+const FAILURES_KEY = 'circuit:redis:failures';
+const OPEN_UNTIL_KEY = 'circuit:redis:open';
+
 /**
  * Records a Redis failure. Opens circuit after threshold reached.
+ * Uses Redis atomic operations for distributed coordination.
  */
-export function recordRedisFailure(): void {
-    failureCount++;
-    if (failureCount >= FAILURE_THRESHOLD) {
-        circuitOpenUntil = Date.now() + OPEN_DURATION_MS;
+export async function recordRedisFailure(): Promise<void> {
+    const multi = redisClient.multi();
+    multi.incr(FAILURES_KEY);
+    multi.pexpire(FAILURES_KEY, OPEN_DURATION_MS);
+    const results = await multi.exec();
+
+    const count = (results?.[0]?.[1] as number) ?? 0;
+    if (count >= FAILURE_THRESHOLD) {
+        await redisClient.set(OPEN_UNTIL_KEY, String(Date.now() + OPEN_DURATION_MS), 'PX', OPEN_DURATION_MS);
     }
 }
 
 /**
  * Records a Redis success. Resets failure count and closes circuit.
  */
-export function recordRedisSuccess(): void {
-    failureCount = 0;
-    circuitOpenUntil = 0;
+export async function recordRedisSuccess(): Promise<void> {
+    await redisClient.del(FAILURES_KEY, OPEN_UNTIL_KEY);
 }
 
 /**
@@ -32,9 +40,14 @@ export function recordRedisSuccess(): void {
  *
  * @returns true if circuit is open, false otherwise
  */
-export function isRedisCircuitOpen(): boolean {
-    if (Date.now() >= circuitOpenUntil) {
-        circuitOpenUntil = 0; // auto-close when time passes
+export async function isRedisCircuitOpen(): Promise<boolean> {
+    const openUntil = await redisClient.get(OPEN_UNTIL_KEY);
+    if (!openUntil) return false;
+
+    const until = parseInt(openUntil, 10);
+    if (Date.now() >= until) {
+        await redisClient.del(OPEN_UNTIL_KEY);
+        return false;
     }
-    return circuitOpenUntil > Date.now();
+    return true;
 }

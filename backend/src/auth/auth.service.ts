@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from 'uuid';
 import { Request } from 'express';
 import { AuthRepository, UserRow } from '../repositories/auth.repository';
-import { hashPassword, verifyPassword } from '../shared/password';
+import { hashPassword, verifyPassword, getDummyHash } from '../shared/password';
 import { signJwt } from '../shared/jwt';
 import { authConfig } from '../config/auth';
 import { AppError, AuthError } from '../shared/errors';
@@ -84,9 +84,8 @@ export class AuthService {
         const normalizedEmail = email.trim().toLowerCase();
         const user = await this.repo.findUserByEmail(normalizedEmail);
 
-        // Use dummy hash for constant-time verification even when user doesn't exist
-        const dummyHash = '$argon2id$v=19$m=65536,t=3,p=1$4S0...';
-        const hashToVerify = user ? user.password_hash : dummyHash;
+        // Use valid dummy hash for constant-time verification even when user doesn't exist
+        const hashToVerify = user ? user.password_hash : getDummyHash();
 
         const valid = await verifyPassword(password, hashToVerify);
 

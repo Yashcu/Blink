@@ -16,7 +16,7 @@ export function registerHealthRoute(app: Express): void {
         const postgres = await checkPostgres();
         const redisStatus = await checkRedis();
         const queueHealthy = await checkAnalyticsQueue();
-        const circuitOpen = isRedisCircuitOpen();
+        const circuitOpen = await isRedisCircuitOpen();
 
         const healthy = postgres && redisStatus.healthy && queueHealthy && !circuitOpen;
 

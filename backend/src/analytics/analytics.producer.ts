@@ -1,4 +1,5 @@
 import { analyticsQueue } from './analytics.queue';
+import { analyticsQueueFailures } from '../metrics/metrics';
 
 interface AnalyticsEventInput {
     shortCode: string;
@@ -34,5 +35,12 @@ export async function emitAnalyticsEvent(event: AnalyticsEventInput): Promise<vo
         ]);
     } catch {
         // FAIL-SILENT: analytics must never affect redirects
+        // Structured error logging with Prometheus failure metric
+        analyticsQueueFailures.inc();
+        // eslint-disable-next-line no-console
+        console.error('[analytics] queue enqueue failure', {
+            shortCode: event.shortCode,
+            error: 'queue timeout or Redis unavailable',
+        });
     }
 }

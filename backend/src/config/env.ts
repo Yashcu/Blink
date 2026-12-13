@@ -12,7 +12,7 @@ const strMinLength = (minLength: number) =>
     });
 
 export const env = cleanEnv(process.env, {
-    NODE_ENV: str({ choices: ['development', 'test', 'production'], default: 'development' }),
+    NODE_ENV: str({ choices: ['development', 'test', 'staging', 'production'], default: 'development' }),
     PORT: num({ default: 3000 }),
 
     // Infrastructure
@@ -28,7 +28,14 @@ export const env = cleanEnv(process.env, {
 
     // CORS & Cookies
     COOKIE_DOMAIN: str({ default: undefined }),
+    COOKIE_PARTITIONED: str({ choices: ['true', 'false'], default: 'false' }),
     CORS_ORIGIN: str({ default: 'http://localhost:5173' }),
+    // New: Comma-separated list of explicitly allowed origins for CORS with credentials
+    // Used in production instead of CORS_ORIGIN for strict allowlist
+    ALLOWED_ORIGINS: str({ default: undefined }),
+    // New: Number of proxy hops to trust (or "true" for all)
+    // Default: 2 in production (Cloudflare + ALB), 1 in development
+    TRUST_PROXY_HOPS: str({ default: undefined }),
 
     // Extra
     IP_HASH_SALT: str({ default: 'changeme-in-production' }),
@@ -46,45 +53,45 @@ const INSECURE_SALTS = new Set([
     'salt',
 ]);
 
-// --- Production Guardrails ---
-if (env.isProduction) {
+// --- Production & Staging Guardrails ---
+// Validate in ALL environments except explicit 'development' (test, staging, preview, production, etc.)
+const isSecureEnv = env.NODE_ENV !== 'development';
+
+if (isSecureEnv) {
     if (env.REDIS_URL.includes('127.0.0.1') || env.REDIS_URL.includes('localhost')) {
         throw new Error(
-            '❌ [FATAL] Production environment detected with local Redis URL. ' +
+            `❌ [FATAL] ${env.NODE_ENV} environment detected with local Redis URL. ` +
             'This effectively disables analytics persistence. Set a real REDIS_URL.'
         );
     }
 
     if (INSECURE_JWT_SECRETS.has(env.JWT_SECRET)) {
         throw new Error(
-            '❌ [FATAL] JWT_SECRET is a known placeholder. Generate a strong random secret for production.'
+            `❌ [FATAL] JWT_SECRET is a known placeholder. Generate a strong random secret for ${env.NODE_ENV} environment.`
         );
     }
 
     if (INSECURE_SALTS.has(env.IP_HASH_SALT)) {
         throw new Error(
-            '❌ [FATAL] IP_HASH_SALT is a placeholder. Set a unique random salt for production.'
+            `❌ [FATAL] IP_HASH_SALT is a placeholder. Set a unique random salt for ${env.NODE_ENV} environment.`
         );
     }
 
     if (env.DATABASE_URL.includes('localhost') || env.DATABASE_URL.includes('127.0.0.1')) {
         throw new Error(
-            '❌ [FATAL] Production environment detected with local DATABASE_URL. Set a managed PostgreSQL URL.'
+            `❌ [FATAL] ${env.NODE_ENV} environment detected with local DATABASE_URL. Set a managed PostgreSQL URL.`
         );
     }
 
-    // CORS must be explicitly configured in production
-    const corsOrigins = env.CORS_ORIGIN.split(',').map(o => o.trim().replace(/\/$/, '')).filter(Boolean);
+    // CORS must be explicitly configured in secure environments
+    const corsOrigins = (env.ALLOWED_ORIGINS || env.CORS_ORIGIN || '')
+        .split(',')
+        .map(o => o.trim().replace(/\/$/, ''))
+        .filter(Boolean);
     if (corsOrigins.includes('*') || corsOrigins.length === 0) {
         throw new Error(
-            '❌ [FATAL] CORS_ORIGIN must be explicitly configured in production. Wildcard (*) is not allowed.'
+            `❌ [FATAL] ALLOWED_ORIGINS (or CORS_ORIGIN) must be explicitly configured in ${env.NODE_ENV}. Wildcard (*) is not allowed.`
         );
     }
 
-    // Ensure cookie domain is set for production
-    if (!env.COOKIE_DOMAIN) {
-        throw new Error(
-            '❌ [FATAL] COOKIE_DOMAIN must be set in production for secure cookie scoping.'
-        );
     }
-}
