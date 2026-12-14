@@ -19,6 +19,7 @@ exports.up = (pgm) => {
         user_agent: { type: 'varchar(500)' },
         referer: { type: 'text' },
         country: { type: 'char(2)' },
+        region: { type: 'varchar(50)' },
         device_type: { type: 'varchar(10)' },
         os: { type: 'varchar(50)' },
         browser: { type: 'varchar(50)' },
@@ -43,6 +44,7 @@ exports.up = (pgm) => {
             user_agent varchar(500),
             referer text,
             country char(2),
+            region varchar(50),
             device_type varchar(10),
             os varchar(50),
             browser varchar(50),
@@ -62,12 +64,13 @@ exports.up = (pgm) => {
     pgm.createIndex('analytics', 'timestamp');
 
     // 7. Data Migration (Copy old data to new partitions)
+    // region column didn't exist in old table, so we pass NULL for it
     pgm.sql(`
         INSERT INTO analytics (
-            event_id, short_code, timestamp, ip_hash, user_agent, referer, country, device_type, os, browser, is_bot
+            event_id, short_code, timestamp, ip_hash, user_agent, referer, country, region, device_type, os, browser, is_bot
         )
-        SELECT 
-            event_id, short_code, timestamp, ip_hash, user_agent, referer, country, device_type, os, browser, is_bot
+        SELECT
+            event_id, short_code, timestamp, ip_hash, user_agent, referer, country, NULL as region, device_type, os, browser, is_bot
         FROM analytics_old;
     `);
 };

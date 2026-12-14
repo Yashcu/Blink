@@ -10,9 +10,10 @@ export const shorthands = undefined;
  */
 export const up = (pgm) => {
     // Add region column to partitioned analytics table (propagates to all partitions)
-    pgm.addColumn('analytics', {
-        region: { type: 'varchar(50)' },
-    });
+    // Use raw SQL with IF NOT EXISTS for idempotency (safe to run multiple times)
+    pgm.sql(`
+        ALTER TABLE analytics ADD COLUMN IF NOT EXISTS region varchar(50);
+    `);
 };
 
 /**
@@ -21,5 +22,7 @@ export const up = (pgm) => {
  * @returns {Promise<void> | void}
  */
 export const down = (pgm) => {
-    pgm.dropColumn('analytics', 'region');
+    pgm.sql(`
+        ALTER TABLE analytics DROP COLUMN IF EXISTS region;
+    `);
 };
