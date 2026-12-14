@@ -68,8 +68,10 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
     const headerToken = req.headers[CSRF_HEADER];
 
     if (!cookieToken || !headerToken || cookieToken !== headerToken) {
-        // Clear the potentially invalid CSRF cookie
-        res.clearCookie(CSRF_COOKIE, getCookieOptions());
+        // Do NOT clear the csrf cookie here — clearing it turns a single
+        // mismatch into a cascade: every later POST on this page fails until
+        // the client re-fetches a token. Just reject; client can recover by
+        // calling GET /api/auth/csrf again.
         const err = new Error('CSRF validation failed') as Error & { status?: number; code?: string };
         err.status = 403;
         err.code = 'CSRF_VALIDATION_FAILED';

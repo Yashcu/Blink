@@ -18,7 +18,14 @@ const CSRF_COOKIE = 'csrf';
  * Returns CSRF token for cross-origin setups where document.cookie can't read
  * the backend-set cookie. Frontend should call this on app init and cache in memory.
  */
-function issueCsrfToken(res: Response): string {
+function issueCsrfToken(req: Request, res: Response): string {
+    // Idempotent: if a csrf cookie already exists, reuse it. Re-issuing a new
+    // token on every call rotates the cookie and invalidates the token cached
+    // by other tabs/pages (the cause of CSRF 403 cascades in production).
+    const existing = req.cookies?.[CSRF_COOKIE];
+    if (existing) {
+        return existing;
+    }
     const token = randomBytes(32).toString('hex');
     res.cookie(CSRF_COOKIE, token, getCookieOptions({
         maxAge: 60 * 60 * 1000, // 1 hour
@@ -35,7 +42,7 @@ export function registerAuthRoutes(app: Express) {
         '/api/auth/csrf',
         async (_req: Request, res: Response, next: NextFunction) => {
             try {
-                const token = issueCsrfToken(res);
+                const token = issueCsrfToken(_req, res);
                 res.json({ success: true, csrfToken: token });
             } catch (err) {
                 next(err);
