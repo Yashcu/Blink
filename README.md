@@ -1,176 +1,312 @@
-# Shorty - High-Performance URL Shortener Backend
+# Blink
 
-Shorty is a robust, scalable, and high-performance URL shortening service designed to handle high traffic loads with low latency. It leverages a modern tech stack including **TypeScript**, **Node.js (Express)**, **Redis**, **PostgreSQL**, and **BullMQ** to ensure reliability and speed.
+> A production-ready URL shortener with built-in analytics, written in TypeScript.
 
-## 🚀 Key Features
+<p align="center">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js">
+  <img src="https://img.shields.io/badge/Express.js-000000?style=for-the-badge&logo=express&logoColor=white" alt="Express.js">
+  <img src="https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=20232A" alt="React">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white" alt="Redis">
+  <img src="https://img.shields.io/badge/BullMQ-FF6F00?style=for-the-badge" alt="BullMQ">
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/Prometheus-E6522C?style=for-the-badge&logo=prometheus&logoColor=white" alt="Prometheus">
+</p>
 
--   **High Performance Redirection**:
-    -   Multi-layer caching strategy using **Redis** to minimize database hits.
-    -   **~1-2ms** latency for cached redirects.
--   **Scalable Architecture**:
-    -   **Asynchronous Analytics**: Analytics data is processed via a high-throughput job queue (**BullMQ**) to ensure redirect speed is never compromised by write operations.
-    -   **Database Partitioning**: Analytics data is partitioned by time ranges in PostgreSQL for efficient querying and data management.
--   **Advanced Rate Limiting**: Token-bucket based rate limiting on a per-IP basis, designed to "fail open" to ensure service availability during cache outages.
--   **Observability First**: Built-in **Prometheus** metrics for monitoring request latency, cache hit/miss rates, and error rates.
--   **Custom Aliases**: Support for custom vanity URLs.
--   **Expiration**: URLs can have set expiration times.
+## Tech Stack
 
-## 🛠 Tech Stack
+| Area | Technology | Role |
+| --- | --- | --- |
+| **Runtime** | Node.js 20+ (ESM) | JavaScript runtime |
+| **Language** | TypeScript 5 (strict) | Type safety across frontend & backend |
+| **Backend Framework** | Express.js 5 | HTTP server, routing, middleware |
+| **Frontend Framework** | React 19 + Vite | SPA with TanStack Query, React Router 7 |
+| **Database** | PostgreSQL 16 + node-pg-migrate | Relational storage, partitioned analytics table |
+| **Cache & Queue** | Redis 7 + BullMQ | Cache-aside pattern, job queue (concurrency 10) |
+| **Auth** | Argon2id + JWT + Cookie sessions | Stateless JWT + server-side sessions, CSRF double-submit |
+| **Validation** | Zod 3 | Schema validation on request boundaries |
+| **Styling** | Tailwind CSS 4 + Radix UI | Utility-first CSS, accessible primitives |
+| **Observability** | Prometheus (prom-client) + Pino | Counters, histograms, gauges; structured logging |
+| **Security** | Helmet (CSP/HSTS), CORS allowlist, rate limiting | Hardened headers, IP-aware limiting, input validation |
+| **Container** | Multi-stage Dockerfile | Non-root user, migrations bundled |
+| **CI/CD** | GitHub Actions | Lint, build, Docker build on push/PR |
 
--   **Runtime**: [Node.js](https://nodejs.org/) (v20+)
--   **Language**: [TypeScript](https://www.typescriptlang.org/)
--   **Framework**: [Express.js](https://expressjs.com/)
--   **Database**: [PostgreSQL](https://www.postgresql.org/) (with `pg` driver)
--   **Caching & Queues**: [Redis](https://redis.io/) (via `ioredis`)
--   **Job Queue**: [BullMQ](https://docs.bullmq.io/)
--   **Metrics**: [prom-client](https://github.com/siimon/prom-client) (Prometheus)
--   **Migrations**: [node-pg-migrate](https://salsita.github.io/node-pg-migrate/#/)
+## Overview
 
-## 📐 System Design
+Blink is a full-stack URL shortener built to demonstrate production-grade engineering practices. It handles the core shortening workflow — create, resolve, redirect — while layering on analytics, caching, security, and observability patterns used in real systems.
 
-The system is designed to prioritize **read availability** and **low latency**.
+**Target audience**: Developers evaluating a reference implementation of a short-link service with analytics, or recruiters reviewing a backend-heavy full-stack project.
+
+**Normal workflow**:
+1. User authenticates (register/login) — receives HttpOnly cookies (access + refresh tokens) plus a CSRF token
+2. User creates a short link via the dashboard — alias optional, expiry optional
+3. Visitor hits the short link — server resolves via cache-aside (alias → short code → DB), records a redirect, enqueues analytics fire-and-forget
+4. Background worker batches analytics events into a partitioned PostgreSQL table
+5. Dashboard shows aggregated stats (clicks, geography, devices, browsers, bots) with pagination and search
+
+## Features
+
+- **Short link management** — Create, list, search, paginate, delete; optional custom alias and TTL
+- **Fast redirects** — Cache-aside with negative caching (5 min TTL), alias hierarchy, latency histogram (~p50 < 5ms cached)
+- **Analytics pipeline** — Fire-and-forget enqueue, BullMQ worker (10 concurrent), UA parsing + geoip, IP hashing (SHA-256 + salt), UUID v5 deduplication, batch inserts
+- **Partitioned analytics storage** — Table partitioned by `short_code` hash; indexes on `short_code` and `timestamp`
+- **Auth & sessions** — Argon2id password hashing, JWT (15 min access / 7 day refresh), fingerprint-bound server sessions, cookie-only (SameSite=None; Secure in prod)
+- **CSRF protection** — Double-submit pattern with per-session tokens, cookie + header verification
+- **Rate limiting** — Redis-backed, sliding window, per-IP and per-email on auth endpoints
+- **Security headers** — Helmet CSP (strict), HSTS, Permissions-Policy, CORS strict allowlist, HPP protection
+- **Prometheus metrics** — Cache hits/misses by type, redirect latency histogram, queue failures, malicious URL attempts, active URLs gauge
+- **Graceful shutdown** — SIGINT/SIGTERM handling, worker drain, Redis/PG pool close
+- **Frontend** — React 19, TanStack Query v5, React Router 7, react-hook-form + Zod, QR code generation, dark mode
+
+## Architecture
 
 ```mermaid
-graph TD
-    Client[User / Client]
-    LB[Load Balancer / Nginx]
-    Server[Node.js API Server]
-    RedisCache[(Redis Cache)]
-    RedisQueue[(Redis BullMQ)]
-    Worker[Analytics Worker]
-    DB[(PostgreSQL Primary)]
-    Prometheus[Prometheus Monitor]
+flowchart TD
+    Client[Client Browser] -->|HTTPS| API[Express.js API :3000]
+    Client -->|Static Assets| FE[Vite Dev Server :5173]
 
-    Client -->|HTTP GET /:code| LB
-    LB --> Server
-
-    subgraph "Redirect Flow (Hot Path)"
-        Server -->|1. Check Cache| RedisCache
-        RedisCache -- Miss --> Server
-        Server -->|2. DB Lookup (Fallback)| DB
-        DB -- Result --> Server
-        Server -->|3. Populate Cache| RedisCache
-        Server -->|4. 302 Redirect| Client
+    subgraph Auth[Authentication]
+        API -->|Issue/Verify JWT| JWT[(JWT Tokens)]
+        API -->|Session Store| PG[(PostgreSQL)]
+        API -->|CSRF Token| CSRF[Double-Submit CSRF]
+        API -->|Rate Limit| RL[Redis Rate Limiter]
     end
 
-    subgraph "Async Analytics (Write Path)"
-        Server -.->|5. Enqueue Event| RedisQueue
-        RedisQueue --> Worker
-        Worker -->|6. Batch Insert| DB
+    subgraph Cache[Cache Layer]
+        API -->|Cache-Aside Read| Redis[(Redis)]
+        API -->|Invalidate on Write| Redis
     end
 
-    subgraph "Monitoring"
-        Prometheus --> |Scrape /metrics| Server
+    subgraph Redirect[Redirect Path]
+        API -->|Resolve Alias/ShortCode| Redis
+        Redis -.->|Miss| PG
+        API -->|Emit Analytics Event| Queue[BullMQ Queue : Redis]
     end
+
+    subgraph Analytics[Analytics Pipeline]
+        Queue -->|Concurrency 10| Worker[Analytics Worker]
+        Worker -->|Parse UA + GeoIP| Worker
+        Worker -->|Hash IP + Dedup| Worker
+        Worker -->|Batch Insert| PG_Analytics[(Partitioned Analytics Table)]
+    end
+
+    subgraph Metrics[Observability]
+        API -->|Counters/Histograms| Prom[Prometheus /metrics]
+        Worker -->|Queue Metrics| Prom
+    end
+
+    subgraph Security[Security Controls]
+        API -->|Helmet CSP/HSTS| Client
+        API -->|CORS Allowlist| Client
+        API -->|Input Validation Zod| API
+    end
+
+    style Client fill:#e3f2fd
+    style API fill:#fff3e0
+    style FE fill:#e8eaf6
+    style Redis fill:#ffebee
+    style PG fill:#e8f5e9
+    style PG_Analytics fill:#e8f5e9
+    style Queue fill:#fff8e1
+    style Worker fill:#fff8e1
+    style Prom fill:#fce4ec
 ```
 
-### Data Flow Explanation
+**Request flow**: Incoming requests hit Express. Auth endpoints enforce rate limits and CSRF. The redirect path (`/r/:code`) resolves via Redis cache-aside (alias cache → short-code cache → DB), emits a redirect response immediately, then fire-and-forgets an analytics event to BullMQ. The worker consumes at concurrency 10, enriches with UA/geoip, hashes the IP, deduplicates via UUID v5, and batch-inserts into the partitioned analytics table. Prometheus metrics are scraped from `/metrics`.
 
-1.  **Redirection**:
-    -   Incoming requests are checked against **Redis** first.
-    -   If valid, the server immediately returns a `302` redirect.
-    -   If not in cache, it queries **PostgreSQL**, caches the result (for 24h or until expiry), and then redirects.
-2.  **Analytics**:
-    -   We do **not** write to the database during the redirect request.
-    -   Instead, an event is pushed to a **BullMQ** queue in Redis.
-    -   Dedicated worker processes consume this queue and write analytics data to the partitioned PostgreSQL table, preventing high-latency database writes from slowing down users.
-
-## 📂 Project Structure
-
-```text
-backend/
-├── migrations/         # Database migration files
-├── src/
-│   ├── analytics/      # Analytics worker and queue logic
-│   ├── auth/           # Authentication logic (JWT)
-│   ├── config/         # Environment configuration
-│   ├── infra/          # Infrastructure setup (DB, Redis)
-│   ├── metrics/        # Prometheus metric definitions
-│   ├── redirect/       # Redirection logic (Service & Controller)
-│   ├── repositories/   # Data access layer
-│   ├── url/            # URL creation and management
-│   ├── server.ts       # Application entry point
-│   └── routes.ts       # Main router
-└── package.json
-```
-
-## ⚡ Getting Started
+## Getting Started
 
 ### Prerequisites
 
--   Node.js (v18+)
--   PostgreSQL
--   Redis source instance (or Docker)
+- Node.js 20+
+- PostgreSQL 16+
+- Redis 7+
+- pnpm 9+ (lockfile present)
 
-### 1. Installation
+### Installation
+
+```bash
+# From repository root
+cd backend && pnpm install
+cd ../frontend && pnpm install
+```
+
+### Configuration
+
+Copy the example env file and fill in values:
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+Required variables (see `backend/.env.example` for full list):
+
+| Variable | Description | Required |
+| --- | --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string (e.g., `postgresql://user:pass@localhost:5432/blink`) | Yes |
+| `REDIS_URL` | Redis connection string (e.g., `redis://localhost:6379`) | Yes |
+| `JWT_SECRET` | 32+ char secret for access tokens | Yes |
+| `JWT_REFRESH_SECRET` | 32+ char secret for refresh tokens | Yes |
+| `CSRF_SECRET` | Secret for signing CSRF tokens | Yes |
+| `SESSION_SECRET` | Secret for session cookie signing | Yes |
+| `NODE_ENV` | `development` or `production` | Yes |
+| `FRONTEND_URL` | Origin for CORS allowlist (e.g., `http://localhost:5173`) | Yes |
+| `COOKIE_DOMAIN` | Cookie domain (empty for localhost) | No |
+| `RATE_LIMIT_WINDOW_MS` | Sliding window (default: 900000) | No |
+| `RATE_LIMIT_MAX` | Max requests per window (default: 100) | No |
+
+Production guardrails: `.env.example` documents `NODE_ENV=production` requirements — `COOKIE_DOMAIN` must be set, `FRONTEND_URL` must be HTTPS, `SECURE_COOKIES=true`.
+
+### Run Locally
+
+**Terminal 1 — Backend API** (runs migrations, starts server on :3000):
 
 ```bash
 cd backend
-npm install
+pnpm run dev
 ```
 
-### 2. Environment Configuration
-
-Create a `.env` file in the `backend` directory:
-
-```env
-PORT=3000
-DATABASE_URL=postgres://user:password@localhost:5432/shorty
-REDIS_URL=redis://localhost:6379
-JWT_SECRET=your_super_secret_key
-# Rate Limiting
-WINDOW_SIZE_IN_HOURS=24
-MAX_REQUEST_WINDOW=100
-WINDOW_LOG_INTERVAL_IN_HOURS=1
-```
-
-### 3. Database Migration
-
-Run migrations to set up the schema:
+**Terminal 2 — Frontend** (Vite dev server on :5173, proxies `/api` to backend):
 
 ```bash
-npm run migrate:up
+cd frontend
+pnpm run dev
 ```
 
-### 4. Running the Service
+**Terminal 3 — Analytics Worker** (optional, for full analytics pipeline):
 
-**Development Mode:**
 ```bash
-npm run dev
+cd backend
+pnpm run worker
 ```
 
-**Start Analytics Worker:**
-(Run this in a separate terminal)
+Visit `http://localhost:5173`. Register an account, create a short link, test the redirect.
+
+### Run with Docker
+
 ```bash
-npm run worker
+# Build and start all services (PostgreSQL, Redis, backend, worker, frontend)
+docker compose up --build
 ```
 
-**Production Build:**
+The multi-stage `backend/Dockerfile` runs migrations on startup, drops to non-root user, and copies only production artifacts.
+
+## Project Structure
+
+```
+Blink/
+├── backend/
+│   ├── src/
+│   │   ├── app.ts                 # Express app, full middleware stack
+│   │   ├── server.ts              # Entry point, graceful shutdown
+│   │   ├── auth/                  # Auth service, routes, middleware
+│   │   ├── url/                   # URL service, repository, routes
+│   │   ├── redirect/              # Optimized redirect path
+│   │   ├── analytics/             # Worker, producer, repository
+│   │   ├── metrics/               # Prometheus metrics
+│   │   ├── infra/                 # Database pool, Redis client
+│   │   └── utils/                 # IP extraction, UA parsing, geoip
+│   ├── migrations/                # node-pg-migrate scripts
+│   ├── Dockerfile                 # Multi-stage build
+│   └── .env.example               # Documented env contract
+├── frontend/
+│   ├── src/
+│   │   ├── pages/                 # Dashboard, Login, Register
+│   │   ├── components/            # UI primitives (Radix + Tailwind)
+│   │   ├── hooks/                 # TanStack Query hooks
+│   │   ├── api/                   # Axios instance (10s timeout)
+│   │   └── utils/                 # Form validation (Zod)
+│   ├── vite.config.ts             # Proxy /api to :3000
+│   └── Dockerfile
+├── docker-compose.yml             # Full stack orchestration
+├── .github/workflows/backend-ci.yml # Lint + build + docker build
+└── README.md
+```
+
+## Usage
+
+### Create a Short Link (Authenticated)
+
 ```bash
-npm run build
-npm start
+curl -X POST http://localhost:3000/api/urls \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-token>" \
+  -b "cookies.txt" \
+  -d '{"originalUrl": "https://example.com/very/long/path", "alias": "mylink", "expiresAt": "2025-12-31T23:59:59Z"}'
 ```
 
-## 📊 Monitoring & Metrics
+Response:
 
-The service exposes a `/metrics` endpoint compatible with Prometheus.
+```json
+{
+  "shortCode": "mylink",
+  "shortUrl": "http://localhost:3000/r/mylink",
+  "originalUrl": "https://example.com/very/long/path",
+  "expiresAt": "2025-12-31T23:59:59Z",
+  "createdAt": "2025-01-15T10:30:00Z"
+}
+```
 
-Key Metrics Tracked:
--   `http_request_duration_seconds`: Latency of redirects.
--   `url_shortener_cache_hits_total`: Efficacy of the Redis cache.
--   `url_shortener_cache_misses_total`: Rate of DB fallbacks.
--   `url_shortener_redirect_errors_total`: Error tracking.
+### Redirect (Public)
 
-## 🛡️ Security
+```bash
+curl -I http://localhost:3000/r/mylink
+# 302 Found → Location: https://example.com/very/long/path
+```
 
--   **Input Validation**: Strict validation of long URLs to prevent injection or malicious links.
--   **Rate Limiting**: Protects against abuse and DDoS attacks.
--   **Secure Headers**: implementation of standard security headers.
+### View Analytics (Authenticated)
 
-## 🤝 Contributing
+```bash
+curl http://localhost:3000/api/analytics/mylink \
+  -b "cookies.txt"
+```
 
-1.  Fork the repository
-2.  Create your feature branch (`git checkout -b feature/amazing-feature`)
-3.  Commit your changes (`git commit -m 'Add some amazing feature'`)
-4.  Push to the branch (`git push origin feature/amazing-feature`)
-5.  Open a Pull Request
+Returns aggregated stats: total clicks, last accessed, country/region/device/OS/browser breakdowns, bot count.
+
+## Testing
+
+| Command | Scope |
+| --- | --- |
+| `cd backend && pnpm run lint` | ESLint (TypeScript) |
+| `cd backend && pnpm run build` | TypeScript compile check |
+| `cd frontend && pnpm run lint` | ESLint + Prettier |
+| `cd frontend && pnpm run build` | Vite production build |
+
+CI runs these on every push/PR to `main` (see `.github/workflows/backend-ci.yml`). No unit/integration test suite is configured — this is a deliberate gap for a portfolio project.
+
+## Deployment
+
+**Configured targets**: Render (backend + worker + PostgreSQL + Redis), Vercel (frontend).
+
+**GitHub Actions** (`.github/workflows/backend-ci.yml`):
+- Lint → Type-check → Build → Docker build on every push/PR to `main`
+- No deploy step — manual promotion to Render/Vercel
+
+**Production checklist** (from `.env.example` and code):
+- `NODE_ENV=production`
+- `COOKIE_DOMAIN` set to your domain
+- `FRONTEND_URL` uses HTTPS
+- `SECURE_COOKIES=true`
+- `JWT_SECRET` / `JWT_REFRESH_SECRET` / `CSRF_SECRET` / `SESSION_SECRET` rotated, 32+ chars
+- PostgreSQL and Redis managed instances with TLS
+- Run migrations: `pnpm run migrate` (or let Docker entrypoint handle it)
+
+## Security
+
+| Control | Implementation |
+| --- | --- |
+| **Password hashing** | Argon2id (memory-hard, configurable params) |
+| **Token storage** | HttpOnly cookies (access 15 min, refresh 7 days), SameSite=None; Secure in prod |
+| **CSRF** | Double-submit pattern, per-session token in cookie + header |
+| **Rate limiting** | Redis sliding window, per-IP (global) + per-email (auth endpoints) |
+| **Headers** | Helmet: CSP (script-src 'self'), HSTS (1 year, preload), Permissions-Policy, X-Frame-Options: DENY |
+| **CORS** | Strict allowlist from `FRONTEND_URL`, credentials enabled |
+| **Input validation** | Zod schemas on all request bodies/query/params |
+| **IP extraction** | Proxy-aware (`x-forwarded-for`, `x-real-ip`) with trusted proxy config |
+| **Malicious URL detection** | Blacklist table + heuristic checks, Prometheus counter |
+| **Analytics privacy** | IP hashed (SHA-256 + salt), no raw IP stored, UA parsed server-side |
+
+## License
+
+MIT — see `LICENSE` file for details.
